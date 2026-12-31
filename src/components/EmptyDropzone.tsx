@@ -57,7 +57,7 @@ export function EmptyDropzone({
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
-          <span>支援 JPG · PNG · WebP · BMP</span>
+          <span>支援 JPG · PNG · WebP · HEIC / HEIF · BMP</span>
           <span aria-hidden="true">·</span>
           <button
             type="button"

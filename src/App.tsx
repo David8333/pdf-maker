@@ -54,14 +54,10 @@ const NATURAL_COLLATOR = new Intl.Collator('zh-Hant', {
   sensitivity: 'base',
 });
 
-const SUPPORTED_EXTENSIONS = /\.(jpe?g|png|webp|bmp|gif|avif)$/i;
-const HEIC_EXTENSION = /\.(heic|heif)$/i;
+const SUPPORTED_EXTENSIONS = /\.(jpe?g|png|webp|bmp|gif|avif|heic|heif)$/i;
 const LARGE_BATCH_THRESHOLD = 100;
 
 function isSupportedImageFile(file: File): boolean {
-  if (HEIC_EXTENSION.test(file.name) || file.type === 'image/heic' || file.type === 'image/heif') {
-    return false;
-  }
   if (file.type && file.type.startsWith('image/')) {
     return file.type !== 'image/svg+xml';
   }
@@ -318,22 +314,14 @@ export default function App() {
 
   // TRUE ZERO-I/O INSTANT INGESTION: 0 bytes read, 0 images decoded on upload!
   const ingestFiles = useCallback((rawFiles: File[]) => {
-    const heicCount = rawFiles.filter(
-      (f) => HEIC_EXTENSION.test(f.name) || f.type === 'image/heic' || f.type === 'image/heif'
-    ).length;
     const imageFiles = rawFiles.filter(isSupportedImageFile);
-    const otherIgnoredCount = rawFiles.length - imageFiles.length - heicCount;
+    const ignoredCount = rawFiles.length - imageFiles.length;
 
     if (imageFiles.length === 0) {
-      if (heicCount > 0) {
+      if (rawFiles.length > 0) {
         setNoticeBanner({
           tone: 'warning',
-          text: `偵測到 ${heicCount} 個 HEIC/HEIF 檔案；瀏覽器無法直接解碼 HEIC，請先於手機設定「最相容 (JPEG)」或轉成 JPG 後再上傳。`,
-        });
-      } else if (rawFiles.length > 0) {
-        setNoticeBanner({
-          tone: 'warning',
-          text: '未偵測到支援的圖片檔案（支援 JPG、PNG、WebP、BMP）。',
+          text: '未偵測到支援的圖片檔案（支援 JPG、PNG、WebP、HEIC/HEIF、BMP）。',
         });
       }
       return;
@@ -380,16 +368,13 @@ export default function App() {
     if (overflowCount > 0) {
       messages.push(`達上限 ${MAX_PHOTOS} 張，已略過超出之 ${overflowCount} 張`);
     }
-    if (heicCount > 0) {
-      messages.push(`已略過 ${heicCount} 個瀏覽器不支援直接讀取的 HEIC 檔案`);
-    }
-    if (otherIgnoredCount > 0) {
-      messages.push(`已略過 ${otherIgnoredCount} 個非圖片檔案`);
+    if (ignoredCount > 0) {
+      messages.push(`已略過 ${ignoredCount} 個非圖片檔案`);
     }
 
     if (messages.length > 0) {
       setNoticeBanner({
-        tone: overflowCount > 0 || heicCount > 0 ? 'warning' : 'info',
+        tone: overflowCount > 0 ? 'warning' : 'info',
         text: messages.join('；') + '。',
       });
     } else {
@@ -934,7 +919,7 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,image/avif"
+        accept="image/jpeg,image/png,image/webp,image/bmp,image/gif,image/avif,image/heic,image/heif,.heic,.heif"
         onChange={handleFileInputChange}
         className="hidden"
       />

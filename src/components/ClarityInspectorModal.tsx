@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { PdfSettings, PhotoItem } from '../types';
 import {
+  createOriginalDisplayUrl,
   formatBytes,
   getEffectiveTransform,
   processPhotoForPdf,
@@ -39,6 +40,7 @@ export function ClarityInspectorModal({
   const [compareMode, setCompareMode] = useState<'compressed' | 'original'>('compressed');
   const [zoom, setZoom] = useState<'fit' | '100' | '160'>('fit');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isLoadingOriginal, setIsLoadingOriginal] = useState(false);
   const [compressedUrl, setCompressedUrl] = useState<string | null>(null);
   const [compressedBytes, setCompressedBytes] = useState<number>(0);
   const [compressedDims, setCompressedDims] = useState<{ w: number; h: number } | null>(null);
@@ -65,16 +67,47 @@ export function ClarityInspectorModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [photo, currentIndex, photos, onClose, onSelectPhotoId, onRotatePhoto]);
 
-  // Create original blob URL for comparison
+  // Create original display URL (supports HEIC/HEIF on Chrome/Edge/Firefox cleanly)
   useEffect(() => {
-    if (!photo || photo.status !== 'ready') {
-      setOriginalUrl(null);
+    if (!photo || photo.status !== 'ready' || compareMode !== 'original') {
       return;
     }
-    const url = URL.createObjectURL(photo.file);
-    setOriginalUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
+    let cancelled = false;
+    let createdUrl: string | null = null;
+    setIsLoadingOriginal(true);
+
+    createOriginalDisplayUrl(photo.file)
+      .then((url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        createdUrl = url;
+        setOriginalUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
+        setIsLoadingOriginal(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsLoadingOriginal(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [photo, compareMode]);
+
+  // Clear previous original URL when switching photo
+  useEffect(() => {
+    setOriginalUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, [photo?.id]);
 
   // Run exact PDF processing pipeline for real clarity & file-size benchmark
   useEffect(() => {
@@ -270,6 +303,11 @@ export function ClarityInspectorModal({
                 className="bg-white shadow-2xl object-contain"
               />
             )}
+          </div>
+        ) : isLoadingOriginal ? (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-slate-800 text-white text-xs">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            正在解碼原圖（HEIC/高解析圖片）…
           </div>
         ) : (
           originalUrl && (

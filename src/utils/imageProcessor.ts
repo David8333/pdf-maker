@@ -106,10 +106,137 @@ export function getEffectiveTransform(
   };
 }
 
+const HEIC_EXT_RE = /\.(heic|heif)$/i;
+const HEIC_MIME_RE = /^image\/(heic|heif)(-sequence)?$/i;
+
+export function isHeicFile(file: File): boolean {
+  return HEIC_EXT_RE.test(file.name) || (!!file.type && HEIC_MIME_RE.test(file.type));
+}
+
+let heicModulePromise: Promise<typeof import('heic-to')> | null = null;
+function loadHeicModule() {
+  if (!heicModulePromise) {
+    heicModulePromise = import('heic-to');
+  }
+  return heicModulePromise;
+}
+
+async function decodeHeicWithWasm(
+  file: File,
+  options?: { resizeWidth?: number; resizeQuality?: 'pixelated' | 'low' | 'medium' | 'high' }
+): Promise<{
+  source: ImageBitmap | HTMLImageElement;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  const { heicTo } = await loadHeicModule();
+
+  // Prefer direct ImageBitmap output (skips intermediate JPEG re-encoding & cuts peak RAM)
+  if (typeof createImageBitmap === 'function') {
+    const bitmapOptions: ImageBitmapOptions = {};
+    if (options?.resizeWidth && options.resizeWidth > 0) {
+      bitmapOptions.resizeWidth = Math.round(options.resizeWidth);
+      bitmapOptions.resizeQuality = options.resizeQuality || 'medium';
+    }
+
+    try {
+      const bitmap = await heicTo({
+        blob: file,
+        type: 'bitmap',
+        options: Object.keys(bitmapOptions).length > 0 ? bitmapOptions : undefined,
+      });
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => {
+          try {
+            bitmap.close();
+          } catch {
+            // ignore
+          }
+        },
+      };
+    } catch {
+      // Retry direct bitmap without resize options
+      try {
+        const bitmap = await heicTo({ blob: file, type: 'bitmap' });
+        return {
+          source: bitmap,
+          width: bitmap.width,
+          height: bitmap.height,
+          cleanup: () => {
+            try {
+              bitmap.close();
+            } catch {
+              // ignore
+            }
+          },
+        };
+      } catch {
+        // Fall through to JPEG Blob fallback below
+      }
+    }
+  }
+
+  // Fallback: convert HEIC -> JPEG Blob and decode via HTMLImageElement
+  const jpegBlob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 });
+  const url = URL.createObjectURL(jpegBlob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('無法解碼 HEIC/HEIF 圖片'));
+      el.src = url;
+    });
+    return {
+      source: img,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      cleanup: () => {
+        img.src = '';
+        URL.revokeObjectURL(url);
+      },
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
+}
+
+/**
+ * Produces a browser-displayable Object URL for viewing the "original" image in the inspector.
+ * For HEIC/HEIF on non-Safari browsers, decodes cleanly to a high-quality JPEG Blob on demand.
+ */
+export async function createOriginalDisplayUrl(file: File): Promise<string> {
+  if (!isHeicFile(file)) {
+    return URL.createObjectURL(file);
+  }
+
+  // Check if browser natively renders HEIC (e.g. Safari on macOS / iOS)
+  const rawUrl = URL.createObjectURL(file);
+  const canRenderNative = await new Promise<boolean>((resolve) => {
+    const probe = new Image();
+    probe.onload = () => resolve(probe.naturalWidth > 0);
+    probe.onerror = () => resolve(false);
+    probe.src = rawUrl;
+  });
+
+  if (canRenderNative) {
+    return rawUrl;
+  }
+  URL.revokeObjectURL(rawUrl);
+
+  const { heicTo } = await loadHeicModule();
+  const jpegBlob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.94 });
+  return URL.createObjectURL(jpegBlob);
+}
+
 /**
  * Decodes an image File with EXIF orientation automatically applied.
- * Uses single-axis `resizeWidth` pre-downscaling so native decoders shrink
- * multi-megapixel photos BEFORE allocating RGBA buffers (never distorting aspect ratio).
+ * Supports JPG, PNG, WebP, BMP, GIF, AVIF, and HEIC/HEIF (native-first on Safari,
+ * lazy WASM fallback via `heic-to` on Chrome/Edge/Firefox).
  */
 export async function decodeImageSource(
   file: File,
@@ -159,10 +286,15 @@ export async function decodeImageSource(
             },
           };
         } catch {
-          // Fall through to HTMLImageElement
+          // Fall through to HEIC WASM or HTMLImageElement
         }
       }
     }
+  }
+
+  // Try HEIC/HEIF software decoder if file is HEIC (by extension/MIME or magic bytes)
+  if (isHeicFile(file)) {
+    return decodeHeicWithWasm(file, options);
   }
 
   const url = URL.createObjectURL(file);
@@ -184,6 +316,15 @@ export async function decodeImageSource(
     };
   } catch (err) {
     URL.revokeObjectURL(url);
+    // Last-resort check: handle HEIC files saved with a .jpg or missing extension
+    try {
+      const { isHeic } = await loadHeicModule();
+      if (await isHeic(file)) {
+        return await decodeHeicWithWasm(file, options);
+      }
+    } catch {
+      // ignore fallback probe error
+    }
     throw err;
   }
 }

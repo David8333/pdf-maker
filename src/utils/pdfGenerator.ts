@@ -159,7 +159,7 @@ export async function generateBatchPdf(
 
     if (writtenPages === 0) {
       writer.dispose();
-      throw new Error('所有圖片皆無法解碼，請確認圖片格式為 JPG、PNG 或 WebP。');
+      throw new Error('所有圖片皆無法解碼，請確認圖片格式為 JPG、PNG、WebP 或 HEIC/HEIF。');
     }
 
     onProgress({
