@@ -1,0 +1,6 @@
+{
+  "name": "卷頁工坊 — 批次照片轉 PDF",
+  "description": "支援一次上傳最多 500 張照片合併為單一 PDF，內建 EXIF 與方向自動一致化、拖曳排序與頁碼跳轉、清晰銳化與智慧壓縮。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

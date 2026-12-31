@@ -1,11 +1,17 @@
-<div align="center">
+# 卷頁工坊 — 批次照片轉 PDF
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+支援一次匯入最多 500 張照片合併為單一 PDF，全程於瀏覽器本機零複製串流處理（不經伺服器上傳），內建 EXIF 方向統一、拖曳與頁碼跳轉排序、文字銳化與壓縮預覽。
 
-  <h1>Built with AI Studio</h2>
+## 部署至 Vercel
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+本專案為純前端靜態應用程式（Vite + React），**無須設定任何環境變數**，即可直接部署到 Vercel：
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+1. 將此專案推送至 GitHub / GitLab / Bitbucket 儲存庫。
+2. 前往 [Vercel](https://vercel.com/new) 匯入該儲存庫。
+3. Vercel 會自動讀取專案內的 `vercel.json`（Framework: `Vite`、Build Command: `npm run build`、Output Directory: `dist`），直接點擊 **Deploy** 即可完成。
 
-</div>
+或使用 Vercel CLI 直接部署：
+
+```bash
+npx vercel --prod
+```
